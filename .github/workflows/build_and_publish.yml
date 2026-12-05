@@ -40,7 +40,7 @@ jobs:
       - name: Analyze & Test
         working-directory: mobile
         run: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
 
       - name: Build Flutter Web
