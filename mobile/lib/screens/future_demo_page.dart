@@ -4,7 +4,7 @@ import 'package:get/get.dart';
 
 import '../controllers/students_controller.dart';
 
-/// Второй экран, открываемый через Navigator.pushNamed, с демонстрацией FutureBuilder<String>.
+/// Второй экран, открываемый через Navigator.pushNamed, с демонстрацией `FutureBuilder<String>`.
 class FutureDemoPage extends StatefulWidget {
   const FutureDemoPage({super.key});
 
@@ -21,7 +21,7 @@ class _FutureDemoPageState extends State<FutureDemoPage> {
     _statusFuture = _loadDelayedStatus();
   }
 
-  /// Функция с типом Future<String>: имитирует работу 3 секунды через Future.delayed и возвращает строку.
+  /// Функция с типом `Future<String>`: имитирует работу 3 секунды через `Future.delayed` и возвращает строку.
   Future<String> _loadDelayedStatus() async {
     await Future<void>.delayed(const Duration(seconds: 3));
     final controller = Get.find<StudentsController>();
