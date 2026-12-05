@@ -1,14 +1,67 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:convert';
 
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+import 'package:students_lab/controllers/students_controller.dart';
 import 'package:students_lab/main.dart';
 
 void main() {
-  testWidgets('Отображается заголовок и выбор режима Firebase без локальной демонстрации',
+  tearDown(Get.reset);
+
+  testWidgets(
+      'Отображается заголовок и выбор режима GetX без локальной демонстрации',
       (WidgetTester tester) async {
     await tester.pumpWidget(const StudentsApp());
 
     expect(find.text('Студенты'), findsOneWidget);
-    expect(find.text('Firebase · без Realtime'), findsOneWidget);
+    expect(find.text('Firebase · без Realtime (HTTP)'), findsOneWidget);
     expect(find.text('Локальная демонстрация'), findsNothing);
+  });
+
+  test('StudentsController обновляет .obs состояние через HTTP GET и POST',
+      () async {
+    late Uri lastGetUri;
+    late Map<String, dynamic> postedBody;
+
+    final mockClient = MockClient((request) async {
+      if (request.method == 'GET') {
+        lastGetUri = request.url;
+        return http.Response(
+          jsonEncode({
+            '-O1': {'name': 'Иван', 'major': 'ИВТ', 'gradYear': 2026},
+            '-O2': {'name': 'Анна', 'major': 'ПИ', 'gradYear': 2027},
+          }),
+          200,
+        );
+      }
+      if (request.method == 'POST') {
+        postedBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response('{"name":"-O3"}', 200);
+      }
+      return http.Response('Method not allowed', 405);
+    });
+
+    final controller = StudentsController(httpClient: mockClient);
+
+    await controller.fetchStudentsByHttp(idToken: 'test-token');
+    expect(lastGetUri.path, endsWith('/lab_students.json'));
+    expect(lastGetUri.queryParameters['auth'], 'test-token');
+    expect(controller.rows.length, 2);
+    expect(controller.rows.first['name'], 'Анна');
+    expect(controller.httpStatus.value, contains('HTTP GET 200'));
+    expect(controller.dataStatus.value, 'Записей: 2');
+
+    await controller.createStudentByHttp(
+      {'name': 'Олег', 'major': 'ФИИТ', 'gradYear': 2028},
+      idToken: 'test-token',
+    );
+    expect(postedBody['name'], 'Олег');
+    expect(postedBody['gradYear'], 2028);
+    expect(controller.httpStatus.value, contains('HTTP POST 200'));
+
+    controller.onClose();
   });
 }

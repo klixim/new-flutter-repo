@@ -1,16 +1,17 @@
-# Студенты (Flutter Web + Mobile + Firebase Realtime Database)
+# Студенты (Flutter Web + Mobile + GetX + Firebase)
 
-Учебное приложение на **Flutter** (Web, Android, iOS) с подключением к реальной облачной базе данных **Firebase Realtime Database** и авторизацией через **Firebase Auth** (GitHub, Google, анонимный гость).
+Учебное приложение на **Flutter** (Web, Android, iOS) с управлением состоянием на **GetX (`.obs` / `Obx`)**, **HTTP-запросами** к REST API Firebase и поддержкой **Firebase Realtime Database** / **Firebase Auth** (GitHub, Google, анонимный гость).
 
 ---
 
 ## 1. Структура репозитория
 
 - `mobile/` — единое Flutter-приложение (Web, Android, iOS):
-  - `lib/main.dart` — интерфейс и логика работы с Firebase Auth и Realtime Database;
+  - `lib/controllers/students_controller.dart` — `StudentsController` (`GetxController`) с реактивными переменными `.obs` и HTTP GET/POST-запросами (`package:http`) к REST API Firebase;
+  - `lib/main.dart` — интерфейс на `GetMaterialApp`, `GetView<StudentsController>` и `Obx`;
   - `web/` — конфигурация Flutter Web (`index.html`, `manifest.json`, иконки);
   - `android/`, `ios/` — нативные проекты;
-  - `test/widget_test.dart` — модульные/виджет-тесты.
+  - `test/widget_test.dart` — тесты GetX UI и HTTP REST-клиента.
 - `setup/database.rules.json` — правила безопасности для Firebase Realtime Database.
 - `.github/workflows/build_and_publish.yml` — GitHub Actions: сборка и публикация **Flutter Web** на GitHub Pages, а также сборка Android APK.
 
@@ -42,11 +43,11 @@ flutter run
 
 ---
 
-## 3. Режимы работы с базой данных
+## 3. Режимы работы с базой данных (GetX `.obs` + HTTP / Realtime)
 
 | Вариант | Чтение | Добавление | Что происходит при записи из другой вкладки |
 | --- | --- | --- | --- |
-| **Firebase · без Realtime** | `latest.get()` | `students.push().set()` | Список обновляется вручную кнопкой «Обновить список» |
+| **Firebase · без Realtime (HTTP)** | `http.get()` к `lab_students.json` | `http.post()` к `lab_students.json` | Список обновляется вручную кнопкой «Обновить список (HTTP GET)» |
 | **Firebase · с Realtime** | `latest.onValue.listen()` | `students.push().set()` | Мгновенная синхронизация во всех открытых вкладках и устройствах |
 
 ---

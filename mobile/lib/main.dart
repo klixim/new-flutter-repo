@@ -1,28 +1,10 @@
-import 'dart:async';
-
-import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
+import 'package:get/get.dart';
 
-const databaseUrl = String.fromEnvironment(
-  'FIREBASE_DATABASE_URL',
-  defaultValue: 'https://students-reg-90638-default-rtdb.europe-west1.firebasedatabase.app',
-);
-const googleClient = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
-
-const webFirebaseOptions = FirebaseOptions(
-  apiKey: 'AIzaSyB8RLls5USRKP4wvOuVI8NHUh-QbbNl97s',
-  appId: '1:1014384826693:web:8abb34d641d5347b32062c',
-  messagingSenderId: '1014384826693',
-  projectId: 'students-reg-90638',
-  authDomain: 'students-reg-90638.firebaseapp.com',
-  storageBucket: 'students-reg-90638.firebasestorage.app',
-  databaseURL: databaseUrl,
-);
+import 'controllers/students_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,9 +34,12 @@ class StudentsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return GetMaterialApp(
       title: 'Студенты · Firebase',
       debugShowCheckedModeBanner: false,
+      initialBinding: BindingsBuilder(() {
+        Get.put(StudentsController(initError: initError));
+      }),
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
@@ -63,281 +48,13 @@ class StudentsApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFFF1F5F3),
       ),
-      home: StudentsPage(initError: initError),
+      home: const StudentsPage(),
     );
   }
 }
 
-class StudentsPage extends StatefulWidget {
-  const StudentsPage({super.key, this.initError});
-
-  final String? initError;
-
-  @override
-  State<StudentsPage> createState() => _StudentsPageState();
-}
-
-class _StudentsPageState extends State<StudentsPage> {
-  static const modes = [
-    'Firebase · без Realtime',
-    'Firebase · с Realtime',
-  ];
-  static const modeDescriptions = [
-    'get() и push() — ручное чтение и добавление',
-    'push() + подписка onValue() — мгновенное обновление списка',
-  ];
-  static const providers = {
-    'github': 'GitHub',
-    'google': 'Google / Gmail',
-    'anonymous': 'Анонимный вход (гость)',
-  };
-
-  final form = GlobalKey<FormState>();
-  final name = TextEditingController();
-  final major = TextEditingController();
-  final year = TextEditingController();
-  int mode = 0, view = 0, request = 0;
-  bool busy = false;
-  bool githubLinked = false;
-  bool isAnonymousUser = false;
-  String? account, uid, message, dataStatus;
-  List<Map<String, dynamic>> rows = [];
-  StreamSubscription<dynamic>? authChanges, dataChanges;
-  Future<void>? googleInit;
-
-  bool get live => mode == 1;
-  bool get configured => databaseUrl.isNotEmpty && Firebase.apps.isNotEmpty;
-  fb.FirebaseAuth get auth => fb.FirebaseAuth.instance;
-  DatabaseReference get students =>
-      FirebaseDatabase.instanceFor(app: Firebase.app(), databaseURL: databaseUrl)
-          .ref('lab_students');
-  Query get latest => students.limitToLast(100);
-
-  @override
-  void initState() {
-    super.initState();
-    message = widget.initError;
-    observe();
-  }
-
-  void stopData() {
-    unawaited(dataChanges?.cancel());
-    dataChanges = null;
-  }
-
-  String _formatUserLabel(fb.User user) {
-    final display = user.displayName?.trim();
-    if (display != null && display.isNotEmpty) return display;
-    for (final info in user.providerData) {
-      final providerName = info.displayName?.trim();
-      if (providerName != null && providerName.isNotEmpty) return providerName;
-    }
-    final email = user.email?.trim();
-    if (email != null && email.isNotEmpty) return email;
-    if (user.isAnonymous) {
-      final shortId = user.uid.length >= 6 ? user.uid.substring(0, 6) : user.uid;
-      return 'Гость ($shortId)';
-    }
-    return 'Пользователь';
-  }
-
-  void observe() {
-    unawaited(authChanges?.cancel());
-    final selected = mode;
-    if (!configured) return;
-    authChanges = auth.authStateChanges().listen((user) {
-      if (!mounted || mode != selected) return;
-      if (user == null) {
-        showAccount(null, '', linkedGithub: false, anonymous: false);
-      } else {
-        final hasGithub = user.providerData.any((p) => p.providerId == 'github.com');
-        showAccount(
-          user.uid,
-          _formatUserLabel(user),
-          linkedGithub: hasGithub,
-          anonymous: user.isAnonymous,
-        );
-      }
-    }, onError: showError);
-  }
-
-  void showAccount(
-    String? id,
-    String label, {
-    required bool linkedGithub,
-    required bool anonymous,
-  }) {
-    if (uid == id) {
-      if (id != null && mounted) {
-        setState(() {
-          account = label;
-          githubLinked = linkedGithub;
-          isAnonymousUser = anonymous;
-        });
-      }
-      return;
-    }
-    stopData();
-    final current = ++view;
-    setState(() {
-      uid = id;
-      account = id == null ? null : label;
-      githubLinked = linkedGithub;
-      isAnonymousUser = anonymous;
-      rows = [];
-      dataStatus = id == null ? null : 'Загрузка…';
-    });
-    if (id == null) return;
-    if (live) {
-      dataChanges = latest.onValue.listen((event) {
-        if (mounted && view == current) {
-          request++;
-          final decoded = decode(event.snapshot);
-          setState(() {
-            rows = decoded;
-            dataStatus = decoded.isEmpty
-                ? 'Список пока пуст.'
-                : 'Записей: ${decoded.length}';
-          });
-        }
-      }, onError: (Object error) {
-        if (view == current) showError(error);
-      });
-    } else {
-      unawaited(refresh());
-    }
-  }
-
-  List<Map<String, dynamic>> decode(DataSnapshot snapshot) => snapshot.children
-      .where((child) => child.value is Map)
-      .map((child) => Map<String, dynamic>.from(child.value as Map))
-      .toList()
-      .reversed
-      .toList();
-
-  Future<void> refresh() async {
-    if (!configured) return;
-    final current = view, read = ++request;
-    try {
-      final records = decode(await latest.get());
-      if (mounted && view == current && request == read) {
-        setState(() {
-          rows = records;
-          dataStatus = records.isEmpty
-              ? 'Список пока пуст.'
-              : 'Записей: ${records.length}';
-        });
-      }
-    } catch (error) {
-      if (view == current && request == read) showError(error);
-    }
-  }
-
-  String _formatError(Object error) {
-    if (error is fb.FirebaseAuthException) {
-      switch (error.code) {
-        case 'account-exists-with-different-credential':
-          return 'Этот email уже зарегистрирован в Firebase. Войдите прежним способом (например Google) и нажмите «Привязать GitHub».';
-        case 'unauthorized-domain':
-          return 'Домен не авторизован в Firebase. Откройте Authentication → Settings → Authorized domains и добавьте текущий домен.';
-        case 'popup-closed-by-user':
-          return 'Окно входа было закрыто до завершения.';
-        case 'operation-not-allowed':
-          return 'Этот провайдер входа не включён в Firebase Console (Authentication → Sign-in method).';
-      }
-      return error.message ?? error.code;
-    }
-    return error.toString();
-  }
-
-  void showError(Object error) {
-    if (mounted) setState(() => message = _formatError(error));
-  }
-
-  Future<void> run(Future<void> Function() task) async {
-    if (busy) return;
-    setState(() {
-      busy = true;
-      message = null;
-    });
-    try {
-      await task();
-    } catch (error) {
-      showError(error);
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> login(String provider) async {
-    if (provider == 'anonymous') {
-      await auth.signInAnonymously();
-      return;
-    }
-    if (kIsWeb) {
-      final authProvider = provider == 'google'
-          ? fb.GoogleAuthProvider() as fb.AuthProvider
-          : fb.GithubAuthProvider();
-      await auth.signInWithPopup(authProvider);
-      return;
-    }
-    if (provider == 'google') {
-      await (googleInit ??= GoogleSignIn.instance.initialize(
-        serverClientId: googleClient.isEmpty ? null : googleClient,
-      ));
-      final user = await GoogleSignIn.instance.authenticate();
-      await auth.signInWithCredential(fb.GoogleAuthProvider.credential(
-        idToken: user.authentication.idToken,
-      ));
-    } else {
-      await auth.signInWithProvider(fb.GithubAuthProvider());
-    }
-  }
-
-  Future<void> linkGithub() async {
-    final current = auth.currentUser;
-    if (current == null) return;
-    if (kIsWeb) {
-      final credential = await current.linkWithPopup(fb.GithubAuthProvider());
-      final updated = credential.user;
-      if (updated != null && mounted) {
-        setState(() {
-          account = _formatUserLabel(updated);
-          githubLinked = updated.providerData.any((p) => p.providerId == 'github.com');
-          message = 'GitHub привязан. Теперь можно входить через GitHub или Google.';
-        });
-      }
-    } else {
-      await current.linkWithProvider(fb.GithubAuthProvider());
-    }
-  }
-
-  Future<void> insert() async {
-    if (!form.currentState!.validate()) return;
-    final current = view;
-    final row = {
-      'name': name.text.trim(),
-      'major': major.text.trim(),
-      'gradYear': int.parse(year.text.trim()),
-    };
-    await students.push().set(row);
-    if (!mounted || current != view) return;
-    name.clear();
-    major.clear();
-    year.clear();
-    if (!live) await refresh();
-  }
-
-  @override
-  void dispose() {
-    view++;
-    stopData();
-    unawaited(authChanges?.cancel());
-    name.dispose();
-    major.dispose();
-    year.dispose();
-    super.dispose();
-  }
+class StudentsPage extends GetView<StudentsController> {
+  const StudentsPage({super.key});
 
   Widget _sectionCard({required Widget child}) => Card(
         elevation: 0,
@@ -381,186 +98,217 @@ class _StudentsPageState extends State<StudentsPage> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Добавьте студента и сравните ручное обновление со списком, который синхронизируется в реальном времени через Firebase Realtime Database.',
+                  'Добавьте студента и сравните HTTP-обновление (REST API + GetX) со списком, который синхронизируется в реальном времени через Firebase Realtime Database.',
                 ),
                 const SizedBox(height: 12),
                 _sectionCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Вариант работы с базой',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 8),
-                      InputDecorator(
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Obx(
+                    () => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Вариант работы с базой',
+                          style: TextStyle(fontWeight: FontWeight.w600),
                         ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<int>(
-                            value: mode,
-                            isExpanded: true,
-                            items: List.generate(
-                              modes.length,
-                              (i) => DropdownMenuItem(value: i, child: Text(modes[i])),
+                        const SizedBox(height: 8),
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 4,
                             ),
-                            onChanged: busy
-                                ? null
-                                : (value) {
-                                    if (value == null || value == mode) return;
-                                    stopData();
-                                    view++;
-                                    setState(() {
-                                      mode = value;
-                                      uid = null;
-                                      account = null;
-                                      githubLinked = false;
-                                      isAnonymousUser = false;
-                                      message = null;
-                                      dataStatus = null;
-                                      rows = [];
-                                    });
-                                    observe();
-                                  },
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<int>(
+                              value: controller.mode.value,
+                              isExpanded: true,
+                              items: List.generate(
+                                StudentsController.modes.length,
+                                (i) => DropdownMenuItem(
+                                  value: i,
+                                  child: Text(StudentsController.modes[i]),
+                                ),
+                              ),
+                              onChanged: controller.busy.value
+                                  ? null
+                                  : controller.changeMode,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        modeDescriptions[mode],
-                        style: const TextStyle(color: Color(0xFF385C50)),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'Для проверки Realtime откройте две вкладки. Добавьте запись в одной и сравните списки.',
-                      ),
-                    ],
+                        const SizedBox(height: 10),
+                        Text(
+                          StudentsController
+                              .modeDescriptions[controller.mode.value],
+                          style: const TextStyle(color: Color(0xFF385C50)),
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Для проверки Realtime откройте две вкладки. Добавьте запись в одной и сравните списки.',
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 _sectionCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Авторизация',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (!configured)
-                        const Text('Добавьте настройки подключения Firebase согласно README.'),
-                      if (configured && account == null)
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final entry in providers.entries)
-                              OutlinedButton(
-                                onPressed: busy ? null : () => run(() => login(entry.key)),
-                                child: Text(entry.value),
-                              ),
-                          ],
-                        ),
-                      if (account != null)
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              account!,
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            if (kIsWeb && !githubLinked && !isAnonymousUser)
-                              OutlinedButton(
-                                onPressed: busy ? null : () => run(linkGithub),
-                                child: const Text('Привязать GitHub'),
-                              ),
-                            OutlinedButton(
-                              onPressed: busy ? null : () => run(() => auth.signOut()),
-                              child: const Text('Выйти'),
-                            ),
-                          ],
-                        ),
-                      if (busy) ...[
-                        const SizedBox(height: 12),
-                        const LinearProgressIndicator(),
-                      ],
-                      if (message != null) ...[
-                        const SizedBox(height: 10),
+                  child: Obx(() {
+                    final currentAccount = controller.account.value;
+                    final isBusy = controller.busy.value;
+                    final currentMessage = controller.message.value;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          message!,
-                          style: TextStyle(color: Theme.of(context).colorScheme.error),
+                          'Авторизация',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
-                      ] else if (configured) ...[
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Подключено к Firebase (Реальная БД)',
-                          style: TextStyle(color: Color(0xFF385C50)),
-                        ),
+                        const SizedBox(height: 12),
+                        if (!controller.configured)
+                          const Text(
+                            'Добавьте настройки подключения Firebase согласно README.',
+                          ),
+                        if (controller.configured && currentAccount == null)
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final entry
+                                  in StudentsController.providers.entries)
+                                OutlinedButton(
+                                  onPressed: isBusy
+                                      ? null
+                                      : () => controller.run(
+                                            () => controller.login(entry.key),
+                                          ),
+                                  child: Text(entry.value),
+                                ),
+                            ],
+                          ),
+                        if (currentAccount != null)
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                currentAccount,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              if (kIsWeb &&
+                                  !controller.githubLinked.value &&
+                                  !controller.isAnonymousUser.value)
+                                OutlinedButton(
+                                  onPressed: isBusy
+                                      ? null
+                                      : () => controller
+                                          .run(controller.linkGithub),
+                                  child: const Text('Привязать GitHub'),
+                                ),
+                              OutlinedButton(
+                                onPressed: isBusy
+                                    ? null
+                                    : () => controller
+                                        .run(() => controller.auth.signOut()),
+                                child: const Text('Выйти'),
+                              ),
+                            ],
+                          ),
+                        if (isBusy) ...[
+                          const SizedBox(height: 12),
+                          const LinearProgressIndicator(),
+                        ],
+                        if (currentMessage != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            currentMessage,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ] else if (controller.configured) ...[
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Подключено к Firebase (Реальная БД · GetX + HTTP)',
+                            style: TextStyle(color: Color(0xFF385C50)),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
+                    );
+                  }),
                 ),
-                if (account != null)
-                  _sectionCard(
+                Obx(() {
+                  if (controller.account.value == null) {
+                    return const SizedBox.shrink();
+                  }
+                  final isBusy = controller.busy.value;
+                  final status = controller.dataStatus.value;
+                  final httpInfo = controller.httpStatus.value;
+                  final studentRows = controller.rows.toList();
+                  return _sectionCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Список студентов',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 12),
                         Form(
-                          key: form,
+                          key: controller.form,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               TextFormField(
-                                controller: name,
+                                controller: controller.nameController,
                                 maxLength: 100,
                                 decoration: const InputDecoration(
                                   labelText: 'Имя',
                                   border: OutlineInputBorder(),
                                 ),
-                                validator: requiredText,
+                                validator: controller.requiredText,
                               ),
                               const SizedBox(height: 8),
                               TextFormField(
-                                controller: major,
+                                controller: controller.majorController,
                                 maxLength: 120,
                                 decoration: const InputDecoration(
                                   labelText: 'Специальность',
                                   border: OutlineInputBorder(),
                                 ),
-                                validator: requiredText,
+                                validator: controller.requiredText,
                               ),
                               const SizedBox(height: 8),
                               TextFormField(
-                                controller: year,
+                                controller: controller.yearController,
                                 keyboardType: TextInputType.number,
                                 decoration: const InputDecoration(
                                   labelText: 'Год выпуска',
                                   border: OutlineInputBorder(),
                                 ),
                                 validator: (text) {
-                                  final value = int.tryParse(text?.trim() ?? '');
-                                  return value == null || value < 1900 || value > 2200
+                                  final value =
+                                      int.tryParse(text?.trim() ?? '');
+                                  return value == null ||
+                                          value < 1900 ||
+                                          value > 2200
                                       ? 'От 1900 до 2200'
                                       : null;
                                 },
                               ),
                               const SizedBox(height: 12),
                               FilledButton(
-                                onPressed: busy ? null : () => run(insert),
+                                onPressed: isBusy
+                                    ? null
+                                    : () => controller.run(controller.insert),
                                 child: const Text('Добавить студента'),
                               ),
                             ],
@@ -568,18 +316,31 @@ class _StudentsPageState extends State<StudentsPage> {
                         ),
                         const SizedBox(height: 8),
                         OutlinedButton(
-                          onPressed: busy ? null : refresh,
-                          child: const Text('Обновить список'),
+                          onPressed: isBusy
+                              ? null
+                              : () => controller.run(controller.refreshViaHttp),
+                          child: const Text('Обновить список (HTTP GET)'),
                         ),
-                        if (dataStatus != null) ...[
-                          const SizedBox(height: 10),
+                        if (httpInfo != null) ...[
+                          const SizedBox(height: 8),
                           Text(
-                            dataStatus!,
+                            httpInfo,
+                            style: const TextStyle(
+                              color: Color(0xFF154D3D),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                        if (status != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            status,
                             style: const TextStyle(color: Color(0xFF385C50)),
                           ),
                         ],
                         const SizedBox(height: 8),
-                        for (final row in rows)
+                        for (final row in studentRows)
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text('${row['name'] ?? ''}'),
@@ -589,7 +350,8 @@ class _StudentsPageState extends State<StudentsPage> {
                           ),
                       ],
                     ),
-                  ),
+                  );
+                }),
               ],
             ),
           ),
@@ -597,7 +359,4 @@ class _StudentsPageState extends State<StudentsPage> {
       ),
     );
   }
-
-  String? requiredText(String? value) =>
-      (value ?? '').trim().isEmpty ? 'Заполните поле' : null;
 }
