@@ -11,6 +11,8 @@ import 'package:get/get.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
+import '../services/local_notification_service.dart';
+
 const databaseUrl = String.fromEnvironment(
   'FIREBASE_DATABASE_URL',
   defaultValue: 'https://students-reg-90638-default-rtdb.europe-west1.firebasedatabase.app',
@@ -32,8 +34,10 @@ class StudentsController extends GetxController {
   StudentsController({
     this.initError,
     http.Client? httpClient,
+    LocalNotificationService? notifications,
   })  : _ownsHttpClient = httpClient == null,
-        _httpClient = httpClient ?? http.Client();
+        _httpClient = httpClient ?? http.Client(),
+        _notifications = notifications ?? LocalNotificationService();
 
   static const modes = [
     'Firebase · без Realtime (HTTP)',
@@ -52,6 +56,7 @@ class StudentsController extends GetxController {
   final String? initError;
   final bool _ownsHttpClient;
   final http.Client _httpClient;
+  final LocalNotificationService _notifications;
 
   final form = GlobalKey<FormState>();
   final nameController = TextEditingController();
@@ -67,6 +72,7 @@ class StudentsController extends GetxController {
   final message = RxnString();
   final dataStatus = RxnString();
   final httpStatus = RxnString();
+  final notificationStatus = RxnString();
   final rows = <Map<String, dynamic>>[].obs;
 
   int _view = 0;
@@ -385,6 +391,25 @@ class StudentsController extends GetxController {
     nameController.clear();
     majorController.clear();
     yearController.clear();
+    try {
+      await _notifications.showNotification(
+        title: 'Студент добавлен',
+        body: '${row['name']} (${row['major']}, выпуск ${row['gradYear']})',
+        requestPermissionIfNeeded: false,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> sendTestNotification() async {
+    try {
+      final result = await _notifications.showNotification(
+        title: 'Студенты · Firebase',
+        body: 'Локальное push-уведомление работает (записей: ${rows.length}).',
+      );
+      if (!isClosed) notificationStatus.value = result;
+    } catch (error) {
+      if (!isClosed) notificationStatus.value = error.toString();
+    }
   }
 
   String? requiredText(String? value) =>

@@ -12,13 +12,34 @@ void main() {
   tearDown(Get.reset);
 
   testWidgets(
-      'Отображается заголовок и выбор режима GetX без локальной демонстрации',
+      'Отображается заголовок, GetX-режим, pushNamed и FutureBuilder<String> (3 сек)',
       (WidgetTester tester) async {
     await tester.pumpWidget(const StudentsApp());
 
     expect(find.text('Студенты'), findsOneWidget);
     expect(find.text('Firebase · без Realtime (HTTP)'), findsOneWidget);
+    expect(find.text('Отправить пуш-уведомление'), findsOneWidget);
     expect(find.text('Локальная демонстрация'), findsNothing);
+
+    final navButton = find.text('Экран FutureBuilder (pushNamed)');
+    await tester.ensureVisible(navButton);
+    await tester.tap(navButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('FutureBuilder и pushNamed'), findsOneWidget);
+    expect(
+      find.textContaining('snapshot.connectionState == waiting'),
+      findsOneWidget,
+    );
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    expect(
+      find.textContaining('Готово! Future<String> завершился через 3 секунды.'),
+      findsOneWidget,
+    );
   });
 
   test('StudentsController обновляет .obs состояние через HTTP GET и POST',

@@ -5,6 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'controllers/students_controller.dart';
+import 'screens/future_demo_page.dart';
+
+abstract final class AppRoutes {
+  static const home = '/';
+  static const details = '/details';
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,7 +54,11 @@ class StudentsApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFFF1F5F3),
       ),
-      home: const StudentsPage(),
+      initialRoute: AppRoutes.home,
+      routes: {
+        AppRoutes.home: (_) => const StudentsPage(),
+        AppRoutes.details: (_) => const FutureDemoPage(),
+      },
     );
   }
 }
@@ -352,6 +362,48 @@ class StudentsPage extends GetView<StudentsController> {
                     ),
                   );
                 }),
+                _sectionCard(
+                  child: Obx(
+                    () => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Уведомления и навигация',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton(
+                              onPressed: controller.sendTestNotification,
+                              child:
+                                  const Text('Отправить пуш-уведомление'),
+                            ),
+                            FilledButton.tonal(
+                              onPressed: () => Navigator.of(context)
+                                  .pushNamed(AppRoutes.details),
+                              child: const Text(
+                                'Экран FutureBuilder (pushNamed)',
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (controller.notificationStatus.value != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            controller.notificationStatus.value!,
+                            style: const TextStyle(color: Color(0xFF385C50)),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
