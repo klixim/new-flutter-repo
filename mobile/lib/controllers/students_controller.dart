@@ -244,9 +244,11 @@ class StudentsController extends GetxController {
     final response =
         await _httpClient.get(uri).timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('HTTP GET ${response.statusCode}: ${response.body}');
+      throw StateError(
+        'HTTP GET ${response.statusCode}: ${utf8.decode(response.bodyBytes)}',
+      );
     }
-    final records = decodeRestBody(response.body);
+    final records = decodeRestBody(utf8.decode(response.bodyBytes));
     if (!isClosed && _view == current && _request == read) {
       httpStatus.value = 'HTTP GET ${response.statusCode} · /lab_students.json';
       rows.assignAll(records);

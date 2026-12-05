@@ -29,12 +29,15 @@ void main() {
     final mockClient = MockClient((request) async {
       if (request.method == 'GET') {
         lastGetUri = request.url;
-        return http.Response(
-          jsonEncode({
-            '-O1': {'name': 'Иван', 'major': 'ИВТ', 'gradYear': 2026},
-            '-O2': {'name': 'Анна', 'major': 'ПИ', 'gradYear': 2027},
-          }),
+        return http.Response.bytes(
+          utf8.encode(
+            jsonEncode({
+              '-O1': {'name': 'Иван', 'major': 'ИВТ', 'gradYear': 2026},
+              '-O2': {'name': 'Анна', 'major': 'ПИ', 'gradYear': 2027},
+            }),
+          ),
           200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
         );
       }
       if (request.method == 'POST') {
