@@ -22,7 +22,12 @@ void main() {
     expect(find.text('Локальная демонстрация'), findsNothing);
 
     final navButton = find.text('Экран FutureBuilder (pushNamed)');
-    await tester.ensureVisible(navButton);
+    await tester.scrollUntilVisible(
+      navButton,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(navButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
