@@ -64,3 +64,17 @@ flutter run
    klixim.github.io
    ```
 4. Для сборки Android с Google Sign-In поместите `google-services.json` в `mobile/android/app/`.
+
+## 5. Веб-пуши и проверка в фоне
+
+1. В настройках проекта Firebase откройте **Cloud Messaging → Web Push certificates**. Скопируйте публичный VAPID-ключ. Для GitHub Pages задайте переменную репозитория **Settings → Secrets and variables → Actions → Variables** с именем `FIREBASE_WEB_VAPID_KEY`. Для локальной проверки запустите из `mobile/`:
+
+   ```powershell
+   flutter run -d chrome --web-port=8080 --dart-define=FIREBASE_WEB_VAPID_KEY=<публичный-ключ>
+   ```
+
+2. Для записи меток добавьте ветку `web_push_diagnostics` из `setup/database.rules.json` в правила существующей Realtime Database и опубликуйте их. В приложении войдите в Firebase, например как гость. Правила дают пользователю доступ только к меткам под его UID.
+3. В блоке «Уведомления и навигация» нажмите «Включить веб-пуши», разрешите уведомления и скопируйте FCM-токен. Если браузер тихо блокирует запрос или сохраняет предыдущий отказ, откройте значок настроек слева от адреса сайта, измените разрешение для «Уведомлений» или сбросьте его и нажмите кнопку снова.
+4. В Firebase Console откройте **Messaging** (раздел **DevOps & Engagement** или **Engage**). Создайте черновик уведомления с заголовком и текстом, нажмите **Send test message**, добавьте скопированный токен и нажмите **Test**. При активной вкладке текст появится в приложении. Для фонового теста закройте другие вкладки приложения и сверните окно или переключитесь на вкладку Firebase Console перед отправкой. [Руководство Firebase](https://firebase.google.com/codelabs/firebase-fcm-flutter)
+5. В Realtime Database проверьте `web_push_diagnostics/<UID>/lastBackgroundPushAt`. Worker обновляет эту серверную метку при обработке фонового сообщения. Повторите тест после остановки worker браузером, оставив приложение в фоне.
+6. Для проверки `setInterval` нажмите «Проверить таймер worker», затем сверните окно. Worker сразу запишет `lastIntervalAt` и попробует обновлять метку каждые 5 секунд в течение минуты. Закройте инспектор worker перед проверкой. Браузер может остановить worker в простое, и таймер остановится вместе с ним. Для проверки пробуждения отправьте ещё один тестовый пуш и проверьте `lastBackgroundPushAt`. [Жизненный цикл service worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerGlobalScope)

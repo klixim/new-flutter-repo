@@ -2,6 +2,19 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "web_push_diagnostics": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        "lastIntervalAt": {
+          ".write": "auth != null && auth.uid == $uid && newData.exists()",
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now"
+        },
+        "lastBackgroundPushAt": {
+          ".write": "auth != null && auth.uid == $uid && newData.exists()",
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now"
+        }
+      }
+    },
     "lab_students": {
       ".read": "auth != null",
       "$student": {
