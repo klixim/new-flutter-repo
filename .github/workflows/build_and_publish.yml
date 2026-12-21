@@ -45,7 +45,9 @@ jobs:
 
       - name: Build Flutter Web
         working-directory: mobile
-        run: flutter build web --release --base-href "/new-flutter-repo/"
+        env:
+          FIREBASE_WEB_VAPID_KEY: ${{ vars.FIREBASE_WEB_VAPID_KEY }}
+        run: flutter build web --release --base-href "/new-flutter-repo/" --dart-define="FIREBASE_WEB_VAPID_KEY=$FIREBASE_WEB_VAPID_KEY"
 
       - name: Setup Pages
         if: github.event_name != 'pull_request'

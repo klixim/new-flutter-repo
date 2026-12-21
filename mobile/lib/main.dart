@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 
 import 'controllers/students_controller.dart';
 import 'screens/future_demo_page.dart';
+import 'screens/web_push_controls.dart';
 
 abstract final class AppRoutes {
   static const home = '/';
@@ -379,11 +380,11 @@ class StudentsPage extends GetView<StudentsController> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            OutlinedButton(
-                              onPressed: controller.sendTestNotification,
-                              child:
-                                  const Text('Отправить пуш-уведомление'),
-                            ),
+                            if (!kIsWeb)
+                              OutlinedButton(
+                                onPressed: controller.sendTestNotification,
+                                child: const Text('Отправить пуш-уведомление'),
+                              ),
                             FilledButton.tonal(
                               onPressed: () => Navigator.of(context)
                                   .pushNamed(AppRoutes.details),
@@ -393,6 +394,8 @@ class StudentsPage extends GetView<StudentsController> {
                             ),
                           ],
                         ),
+                        if (kIsWeb && controller.configured)
+                          WebPushControls(uid: controller.uid.value),
                         if (controller.notificationStatus.value != null) ...[
                           const SizedBox(height: 10),
                           Text(
